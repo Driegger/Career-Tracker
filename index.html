@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Buyside Radar</title>
+
+<!-- iOS home-screen / PWA -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Buyside Radar">
+<meta name="theme-color" content="#100F0D">
+<link rel="apple-touch-icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180"><rect width="180" height="180" rx="40" fill="%23100F0D"/><circle cx="90" cy="90" r="54" fill="none" stroke="%23C8A24B" stroke-width="3" opacity="0.5"/><circle cx="90" cy="90" r="32" fill="none" stroke="%23C8A24B" stroke-width="3" opacity="0.7"/><circle cx="90" cy="90" r="6" fill="%23D2452F"/><line x1="90" y1="90" x2="138" y2="62" stroke="%23C8A24B" stroke-width="4" stroke-linecap="round"/></svg>'>
+<link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="%23100F0D"/><circle cx="16" cy="16" r="9" fill="none" stroke="%23C8A24B" stroke-width="1.5"/><circle cx="16" cy="16" r="1.6" fill="%23D2452F"/><line x1="16" y1="16" x2="24" y2="11" stroke="%23C8A24B" stroke-width="1.5"/></svg>'>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+<style>
+  :root{
+    --ink:#100F0D;
+    --ink-2:#17150F;
+    --card:#1B1813;
+    --card-hi:#221E17;
+    --line:#2E2A20;
+    --paper:#EDE7D9;
+    --paper-dim:#A39B89;
+    --paper-faint:#6E6856;
+    --gold:#C8A24B;
+    --gold-soft:#9C7E38;
+    --red:#D2452F;
+    --green:#7FA66A;
+    --r:14px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--ink);
+    color:var(--paper);
+    font-family:"Hanken Grotesk",system-ui,sans-serif;
+    font-size:15px;line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+    padding-bottom:calc(60px + env(safe-area-inset-bottom));
+    background-image:
+      radial-gradient(120% 80% at 50% -10%, rgba(200,162,75,.06), transparent 60%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.025'/%3E%3C/svg%3E");
+  }
+
+  /* ---------- Header ---------- */
+  header{
+    position:sticky;top:0;z-index:30;
+    background:rgba(16,15,13,.86);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    border-bottom:1px solid var(--line);
+    padding:calc(env(safe-area-inset-top) + 14px) 18px 12px;
+  }
+  .brand{display:flex;align-items:center;gap:11px;}
+  .brand svg{flex:none;}
+  .brand h1{
+    font-family:"Fraunces",serif;font-weight:500;
+    font-size:21px;letter-spacing:.2px;margin:0;line-height:1;
+  }
+  .brand .sub{
+    font-family:"JetBrains Mono",monospace;font-size:9.5px;
+    letter-spacing:2.5px;text-transform:uppercase;color:var(--gold-soft);
+    margin-top:3px;display:block;
+  }
+  .hbtn{
+    margin-left:auto;background:none;border:1px solid var(--line);
+    color:var(--paper-dim);width:38px;height:38px;border-radius:11px;
+    display:grid;place-items:center;cursor:pointer;transition:.18s;flex:none;
+  }
+  .hbtn:active{transform:scale(.93);}
+  .hbtn svg{width:18px;height:18px;}
+  .statusbar{
+    display:flex;align-items:center;gap:8px;margin-top:11px;
+    font-family:"JetBrains Mono",monospace;font-size:10.5px;color:var(--paper-faint);
+  }
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--green);flex:none;
+    box-shadow:0 0 0 0 rgba(127,166,106,.5);animation:pulse 2.4s infinite;}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(127,166,106,.45);}70%{box-shadow:0 0 0 7px rgba(127,166,106,0);}100%{box-shadow:0 0 0 0 rgba(127,166,106,0);}}
+  .statusbar .refresh{margin-left:auto;color:var(--gold);text-decoration:none;border:none;background:none;font-family:inherit;font-size:10.5px;cursor:pointer;display:flex;align-items:center;gap:5px;}
+  .statusbar .refresh.spin svg{animation:spin 1s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+
+  /* ---------- Filter chips ---------- */
+  .chips{display:flex;gap:7px;overflow-x:auto;padding:13px 18px 4px;scrollbar-width:none;}
+  .chips::-webkit-scrollbar{display:none;}
+  .chip{
+    flex:none;border:1px solid var(--line);background:var(--card);
+    color:var(--paper-dim);padding:6px 13px;border-radius:999px;
+    font-size:12.5px;font-weight:500;cursor:pointer;transition:.16s;white-space:nowrap;
+  }
+  .chip.on{background:var(--gold);color:#1A1610;border-color:var(--gold);font-weight:600;}
+
+  main{padding:6px 18px 40px;max-width:680px;margin:0 auto;}
+
+  /* ---------- Section headers ---------- */
+  .sec{margin:28px 0 14px;display:flex;align-items:baseline;gap:10px;}
+  .sec h2{
+    font-family:"Fraunces",serif;font-weight:500;font-size:23px;margin:0;letter-spacing:.2px;
+  }
+  .sec .count{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--gold-soft);}
+  .sec .rule{flex:1;height:1px;background:var(--line);}
+
+  /* ---------- Live jobs ---------- */
+  .joblist{display:flex;flex-direction:column;gap:9px;}
+  .job{
+    display:block;text-decoration:none;color:inherit;
+    background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+    padding:14px 15px;position:relative;transition:.16s;overflow:hidden;
+  }
+  .job:active{transform:scale(.985);background:var(--card-hi);}
+  .job.fresh{border-color:var(--gold-soft);}
+  .job.fresh::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--red);}
+  .job .jtop{display:flex;align-items:center;gap:8px;margin-bottom:5px;}
+  .job .fund{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--gold);}
+  .job .new{font-family:"JetBrains Mono",monospace;font-size:9px;letter-spacing:1px;background:var(--red);color:#fff;padding:2px 6px;border-radius:5px;font-weight:600;}
+  .job .ago{margin-left:auto;font-family:"JetBrains Mono",monospace;font-size:10px;color:var(--paper-faint);}
+  .job .title{font-size:15.5px;font-weight:600;line-height:1.3;margin:0 0 4px;}
+  .job .loc{font-size:12.5px;color:var(--paper-dim);display:flex;align-items:center;gap:5px;}
+  .job .loc svg{width:12px;height:12px;opacity:.7;flex:none;}
+
+  /* ---------- Watchlist cards ---------- */
+  .tier{margin-bottom:6px;}
+  .tier-h{display:flex;align-items:center;gap:9px;margin:22px 0 11px;}
+  .tier-h .tag{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:1.5px;color:var(--gold-soft);text-transform:uppercase;}
+  .tier-h .tline{flex:1;height:1px;background:var(--line);}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;}
+  .fcard{
+    text-decoration:none;color:inherit;background:var(--card);
+    border:1px solid var(--line);border-radius:var(--r);padding:13px 13px 12px;
+    display:flex;flex-direction:column;gap:9px;min-height:96px;transition:.16s;position:relative;
+  }
+  .fcard:active{transform:scale(.97);background:var(--card-hi);}
+  .fcard.primary{border-color:var(--gold-soft);background:linear-gradient(160deg,var(--card-hi),var(--card));}
+  .fcard .mono{
+    width:34px;height:34px;border-radius:9px;background:var(--ink-2);border:1px solid var(--line);
+    display:grid;place-items:center;font-family:"Fraunces",serif;font-weight:600;font-size:15px;color:var(--gold);flex:none;
+  }
+  .fcard.primary .mono{background:var(--gold);color:#1A1610;border-color:var(--gold);}
+  .fcard .fname{font-weight:600;font-size:13.5px;line-height:1.25;}
+  .fcard .floc{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.5px;color:var(--paper-faint);text-transform:uppercase;margin-top:auto;display:flex;align-items:center;gap:4px;}
+  .fcard .floc svg{width:11px;height:11px;opacity:.55;flex:none;}
+  .fcard .arrow{position:absolute;top:13px;right:12px;color:var(--paper-faint);opacity:0;transition:.16s;}
+  .fcard .livedot{position:absolute;top:13px;right:12px;width:6px;height:6px;border-radius:50%;background:var(--green);}
+
+  /* ---------- Empty states ---------- */
+  .empty{
+    border:1px dashed var(--line);border-radius:var(--r);padding:22px 18px;text-align:center;
+    color:var(--paper-dim);font-size:13.5px;line-height:1.55;background:rgba(255,255,255,.012);
+  }
+  .empty b{color:var(--paper);font-weight:600;}
+  .empty .cta{margin-top:13px;display:inline-block;background:var(--gold);color:#1A1610;font-weight:600;
+    padding:9px 18px;border-radius:10px;text-decoration:none;font-size:13px;border:none;cursor:pointer;}
+  .empty code{font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--gold);background:var(--ink-2);padding:1px 5px;border-radius:4px;}
+
+  /* ---------- Sheet (settings) ---------- */
+  .scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(2px);z-index:40;opacity:0;pointer-events:none;transition:.22s;}
+  .scrim.on{opacity:1;pointer-events:auto;}
+  .sheet{
+    position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--ink-2);
+    border-top:1px solid var(--line);border-radius:22px 22px 0 0;
+    max-height:88vh;overflow-y:auto;transform:translateY(102%);transition:.28s cubic-bezier(.32,.72,0,1);
+    padding:8px 20px calc(28px + env(safe-area-inset-bottom));
+  }
+  .sheet.on{transform:translateY(0);}
+  .grip{width:38px;height:4px;border-radius:2px;background:var(--line);margin:8px auto 14px;}
+  .sheet h3{font-family:"Fraunces",serif;font-weight:500;font-size:20px;margin:18px 0 8px;}
+  .sheet h3:first-of-type{margin-top:4px;}
+  .sheet p{font-size:13px;color:var(--paper-dim);line-height:1.55;margin:0 0 10px;}
+  .sheet label{display:block;font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:var(--paper-faint);font-family:"JetBrains Mono",monospace;margin:12px 0 5px;}
+  .sheet input,.sheet select{
+    width:100%;background:var(--card);border:1px solid var(--line);color:var(--paper);
+    border-radius:10px;padding:11px 12px;font-size:14px;font-family:inherit;
+  }
+  .sheet input:focus,.sheet select:focus{outline:none;border-color:var(--gold-soft);}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:9px;}
+  .btn{width:100%;background:var(--gold);color:#1A1610;font-weight:600;border:none;padding:13px;border-radius:11px;font-size:14.5px;font-family:inherit;cursor:pointer;margin-top:14px;}
+  .btn.ghost{background:none;border:1px solid var(--line);color:var(--paper-dim);margin-top:9px;}
+  .btn:active{transform:scale(.98);}
+  .srclist{display:flex;flex-direction:column;gap:7px;margin-top:6px;}
+  .srcitem{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;}
+  .srcitem .ats{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:1px;text-transform:uppercase;color:var(--gold-soft);}
+  .srcitem .del{margin-left:auto;background:none;border:none;color:var(--red);font-size:18px;cursor:pointer;padding:0 4px;line-height:1;}
+  .note{font-size:12px;color:var(--paper-faint);line-height:1.55;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:10px;}
+  .note code{font-family:"JetBrains Mono",monospace;color:var(--gold);font-size:11px;}
+  .toast{position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);
+    background:var(--paper);color:var(--ink);font-weight:600;font-size:13px;padding:11px 20px;border-radius:999px;z-index:80;
+    opacity:0;pointer-events:none;transition:.25s;box-shadow:0 8px 30px rgba(0,0,0,.4);}
+  .toast.on{opacity:1;transform:translateX(-50%) translateY(0);}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <svg width="34" height="34" viewBox="0 0 34 34" fill="none">
+      <circle cx="17" cy="17" r="14" stroke="#C8A24B" stroke-width="1.5" opacity="0.45"/>
+      <circle cx="17" cy="17" r="8.5" stroke="#C8A24B" stroke-width="1.5" opacity="0.7"/>
+      <circle cx="17" cy="17" r="2" fill="#D2452F"/>
+      <line x1="17" y1="17" x2="29" y2="10" stroke="#C8A24B" stroke-width="2" stroke-linecap="round"/>
+    </svg>
+    <div>
+      <h1>Buyside Radar</h1>
+      <span class="sub">Exit Watch · CH / DACH / LDN</span>
+    </div>
+    <button class="hbtn" id="gear" aria-label="Settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+  </div>
+  <div class="statusbar">
+    <span class="dot"></span>
+    <span id="status">Ready</span>
+    <button class="refresh" id="refresh">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+      Refresh
+    </button>
+  </div>
+</header>
+
+<div class="chips" id="chips"></div>
+
+<main>
+  <div class="sec"><h2>Live feed</h2><span class="count" id="liveCount"></span><span class="rule"></span></div>
+  <div id="live"></div>
+
+  <div class="sec"><h2>Watchlist</h2><span class="count" id="wlCount"></span><span class="rule"></span></div>
+  <div id="watchlist"></div>
+</main>
+
+<!-- Settings sheet -->
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet">
+  <div class="grip"></div>
+
+  <h3>Add a live source</h3>
+  <p>Pull jobs directly from a fund that uses an open job board. Open the fund's careers page — if the URL contains <code>boards.greenhouse.io/<b>name</b></code> or <code>jobs.lever.co/<b>name</b></code>, that <b>name</b> is the token.</p>
+  <label>Fund name</label>
+  <input id="srcName" placeholder="e.g. EQT">
+  <div class="row2">
+    <div>
+      <label>Platform</label>
+      <select id="srcAts">
+        <option value="greenhouse">Greenhouse</option>
+        <option value="lever">Lever</option>
+        <option value="ashby">Ashby</option>
+        <option value="recruitee">Recruitee</option>
+        <option value="smartrecruiters">SmartRecruiters</option>
+      </select>
+    </div>
+    <div>
+      <label>Token / slug</label>
+      <input id="srcToken" placeholder="e.g. eqt">
+    </div>
+  </div>
+  <button class="btn" id="addSrc">Add source</button>
+
+  <h3 style="margin-top:24px">Live sources</h3>
+  <div class="srclist" id="srcList"></div>
+
+  <h3 style="margin-top:24px">Filters</h3>
+  <p>A job shows in the live feed if its title matches a keyword <b>or</b> its location matches one of these (leave blank to show everything).</p>
+  <label>Keywords (comma-separated)</label>
+  <input id="fKeywords" placeholder="associate, investment, analyst, principal">
+  <label>Locations (comma-separated)</label>
+  <input id="fLocations" placeholder="zurich, zug, geneva, london, munich, switzerland">
+  <button class="btn" id="saveFilters">Save filters</button>
+
+  <h3 style="margin-top:24px">Maintenance</h3>
+  <button class="btn ghost" id="markSeen">Mark everything as seen</button>
+  <button class="btn ghost" id="resetAll">Reset app to defaults</button>
+
+  <div class="note">
+    <b>For funds without an open board</b> (B-FLEXION, Cofra, CGS, family offices): the Watchlist deep-links straight to their careers page. To get auto-alerts there too, point a page-monitor like <code>distill.io</code> or <code>changedetection.io</code> at each careers URL — both have iOS apps and notify on change.
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+
+/* ============ persistent store (degrades gracefully) ============ */
+const Store = {
+  get(k, def){ try{ const v = localStorage.getItem(k); return v===null?def:JSON.parse(v); }catch(e){ return def; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+};
+
+/* ============ watchlist (deep-link dashboard) ============ */
+/* Careers URLs are best-effort; tap-and-edit not needed — they open the fund site.
+   Set live:{ats,token} on any fund to also pull it into the Live feed. */
+const FUNDS = [
+  // tier, name, monogram, location, careers url, primary?, live?
+  ["Primary targets","Bregal Unternehmerkapital","B","Munich / Zug","https://www.bregal.de/en/career/",true],
+  ["Primary targets","EQT","EQ","Zurich / Munich","https://www.eqtgroup.com/careers/",true],
+  ["Primary targets","Jacobs Capital","JC","Zurich / London","https://www.jacobscapital.com/",true],
+  ["Primary targets","Cofra / Bregal Investments","CO","Zug","https://www.cofraholding.com/careers/",true],
+  ["Primary targets","Point72","P72","London","https://careers.point72.com/",true],
+  ["Primary targets","B-FLEXION","BF","Geneva","https://www.b-flexion.com/",true],
+
+  ["Swiss / DACH mid-market","Partners Group","PG","Zug","https://www.partnersgroup.com/en/careers/"],
+  ["Swiss / DACH mid-market","Capvis","CV","Baar","https://www.capvis.com/careers"],
+  ["Swiss / DACH mid-market","Ufenau Capital Partners","UF","Pfäffikon","https://www.ufenau.com/"],
+  ["Swiss / DACH mid-market","CGS Management","CG","Pfäffikon","https://www.cgs-management.com/"],
+  ["Swiss / DACH mid-market","Invision","IN","Zug","https://www.invision.ch/en/"],
+  ["Swiss / DACH mid-market","Ardian","AR","Zurich","https://www.ardian.com/en/careers"],
+
+  ["Geneva / Romandie","Argos Wityu","AW","Geneva","https://www.argos.fund/careers/"],
+  ["Geneva / Romandie","Quilvest Capital","QV","Geneva","https://www.quilvestcapitalpartners.com/careers"],
+  ["Geneva / Romandie","Edmond de Rothschild PE","ER","Geneva","https://www.edmond-de-rothschild.com/en/careers"],
+  ["Geneva / Romandie","Unigestion","UG","Geneva","https://www.unigestion.com/careers/"],
+  ["Geneva / Romandie","Pictet Alternative Advisors","PI","Geneva","https://www.group.pictet/careers"],
+
+  ["Family-backed / evergreen","JAB Holding","JB","Luxembourg","https://www.jabholco.com/"],
+  ["Family-backed / evergreen","LGT Capital Partners","LG","Pfäffikon","https://www.lgtcp.com/en/careers/"],
+  ["Family-backed / evergreen","Exor","EX","Amsterdam","https://www.exor.com/careers"],
+  ["Family-backed / evergreen","Investor AB","IA","Stockholm","https://www.investorab.com/careers/"],
+  ["Family-backed / evergreen","Sofina","SF","Brussels","https://www.sofinagroup.com/careers/"],
+  ["Family-backed / evergreen","GBL","GB","Brussels","https://www.gbl.be/en/careers"],
+
+  ["Infrastructure","Energy Infrastructure Partners","EI","Zurich","https://www.energy-infrastructure-partners.com/careers"],
+  ["Infrastructure","SUSI Partners","SU","Zug","https://www.susi-partners.com/careers/"],
+  ["Infrastructure","Fontavis","FN","Zug","https://www.fontavis.ch/"],
+  ["Infrastructure","Swiss Life Asset Managers","SL","Zurich","https://careers.swisslife.com/"],
+  ["Infrastructure","Capital Dynamics","CD","Zug","https://www.capitaldynamics.com/careers/"],
+  ["Infrastructure","IFM Investors","IF","Zurich","https://www.ifminvestors.com/en/careers/"],
+  ["Infrastructure","ICG","IC","Zurich","https://www.icgam.com/careers/"],
+  ["Infrastructure","Amundi Alpha Associates","AA","Zurich","https://www.alpha-associates.ch/"],
+  ["Infrastructure","KGAL","KG","Munich","https://www.kgal.de/en/career"],
+  ["Infrastructure","Golding Capital","GC","Munich","https://www.golding-capital.com/en/career/"],
+
+  ["Private credit","Arcmont","AC","London","https://www.arcmont.com/careers/"],
+  ["Private credit","Ares Management","AS","London","https://www.aresmgmt.com/careers"],
+  ["Private credit","HPS Investment Partners","HP","London","https://www.hpspartners.com/careers/"],
+
+  ["Hedge funds / multi-strat","Millennium","ML","London","https://www.mlp.com/careers/"],
+  ["Hedge funds / multi-strat","Capula","CP","Geneva / London","https://www.capula.com/careers"],
+  ["Hedge funds / multi-strat","Brevan Howard","BH","Geneva","https://www.brevanhoward.com/careers/"],
+  ["Hedge funds / multi-strat","Syz Group","SZ","Geneva","https://www.syzgroup.com/en/careers"],
+  ["Hedge funds / multi-strat","Cevian Capital","CE","Zurich","https://www.ceviancapital.com/"],
+
+  ["Commodity houses","Trafigura","TR","Geneva","https://www.trafigura.com/careers"],
+  ["Commodity houses","Vitol","VT","Geneva","https://www.vitol.com/careers/"],
+  ["Commodity houses","Mercuria","MC","Geneva","https://www.mercuria.com/careers"],
+  ["Commodity houses","Gunvor","GV","Geneva","https://gunvorgroup.com/careers/"],
+  ["Commodity houses","Glencore","GL","Baar","https://www.glencore.com/careers"],
+];
+
+const TIER_ORDER = ["Primary targets","Swiss / DACH mid-market","Geneva / Romandie","Family-backed / evergreen","Infrastructure","Private credit","Hedge funds / multi-strat","Commodity houses"];
+
+/* ============ defaults ============ */
+const DEFAULT_FILTERS = {
+  keywords:["associate","investment","analyst","principal","vice president","vp","investor"],
+  locations:["zurich","zug","geneva","genève","london","munich","münchen","switzerland","schweiz","germany"]
+};
+let filters = Store.get("br_filters", DEFAULT_FILTERS);
+let liveSources = Store.get("br_sources", []); // [{name, ats, token}]
+let seen = Store.get("br_seen", {});           // {jobKey:true}
+let firstRun = Store.get("br_firstrun", true);
+let activeChip = "all";
+
+/* ============ ATS resolvers (open, CORS-friendly endpoints) ============ */
+async function fetchSource(src){
+  const t = encodeURIComponent(src.token.trim());
+  let url, parse;
+  if(src.ats==="greenhouse"){
+    url=`https://boards-api.greenhouse.io/v1/boards/${t}/jobs?content=false`;
+    parse=d=>(d.jobs||[]).map(j=>({id:"gh"+j.id,title:j.title,loc:(j.location&&j.location.name)||"",url:j.absolute_url,ts:Date.parse(j.updated_at)||0}));
+  }else if(src.ats==="lever"){
+    url=`https://api.lever.co/v0/postings/${t}?mode=json`;
+    parse=d=>(d||[]).map(j=>({id:"lv"+j.id,title:j.text,loc:(j.categories&&j.categories.location)||"",url:j.hostedUrl,ts:j.createdAt||0}));
+  }else if(src.ats==="ashby"){
+    url=`https://api.ashbyhq.com/posting-api/job-board/${t}?includeCompensation=false`;
+    parse=d=>(d.jobs||[]).map(j=>({id:"ab"+j.id,title:j.title,loc:j.location||"",url:j.jobUrl||j.applyUrl,ts:Date.parse(j.publishedAt)||0}));
+  }else if(src.ats==="recruitee"){
+    url=`https://${t}.recruitee.com/api/offers/`;
+    parse=d=>(d.offers||[]).map(j=>({id:"rc"+j.id,title:j.title,loc:j.location||j.city||"",url:j.careers_url||j.url,ts:Date.parse(j.published_at)||0}));
+  }else if(src.ats==="smartrecruiters"){
+    url=`https://api.smartrecruiters.com/v1/companies/${t}/postings`;
+    parse=d=>(d.content||[]).map(j=>({id:"sr"+j.id,title:j.name,loc:(j.location&&(j.location.city))||"",url:`https://jobs.smartrecruiters.com/${t}/${j.id}`,ts:Date.parse(j.releasedDate)||0}));
+  }else return {ok:false,name:src.name,jobs:[]};
+
+  try{
+    const r = await fetch(url,{headers:{"Accept":"application/json"}});
+    if(!r.ok) throw new Error(r.status);
+    const data = await r.json();
+    return {ok:true,name:src.name,careers:careersFor(src.name),jobs:parse(data).map(j=>({...j,fund:src.name}))};
+  }catch(e){
+    return {ok:false,name:src.name,careers:careersFor(src.name),jobs:[],err:String(e.message||e)};
+  }
+}
+function careersFor(name){ const f=FUNDS.find(f=>f[1]===name); return f?f[4]:"#"; }
+
+/* ============ filtering ============ */
+function passesFilter(job){
+  const kw = filters.keywords.map(s=>s.toLowerCase().trim()).filter(Boolean);
+  const lc = filters.locations.map(s=>s.toLowerCase().trim()).filter(Boolean);
+  if(!kw.length && !lc.length) return true;
+  const title=(job.title||"").toLowerCase(), loc=(job.loc||"").toLowerCase();
+  const kwHit = kw.length ? kw.some(k=>title.includes(k)) : false;
+  const lcHit = lc.length ? lc.some(l=>loc.includes(l)) : false;
+  if(kw.length && lc.length) return kwHit && lcHit;   // both set → must match location AND keyword
+  return kwHit || lcHit;
+}
+function timeAgo(ts){
+  if(!ts) return "";
+  const d=(Date.now()-ts)/86400000;
+  if(d<1) return "today";
+  if(d<2) return "1d ago";
+  if(d<31) return Math.floor(d)+"d ago";
+  return Math.floor(d/30)+"mo ago";
+}
+
+/* ============ render: watchlist ============ */
+const pinSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>';
+function renderWatchlist(){
+  const host=document.getElementById("watchlist");
+  const liveNames=new Set(liveSources.map(s=>s.name));
+  const tiers = activeChip==="all" ? TIER_ORDER : TIER_ORDER.filter(t=>t===activeChip);
+  host.innerHTML = tiers.map(tier=>{
+    const items=FUNDS.filter(f=>f[0]===tier);
+    if(!items.length) return "";
+    const cards=items.map(f=>{
+      const [,name,mono,loc,url,primary]=f;
+      const live=liveNames.has(name);
+      return `<a class="fcard ${primary?'primary':''}" href="${url}" target="_blank" rel="noopener">
+        ${live?'<span class="livedot" title="live source active"></span>':''}
+        <span class="mono">${mono}</span>
+        <span class="fname">${name}</span>
+        <span class="floc">${pinSvg} ${loc}</span>
+      </a>`;
+    }).join("");
+    return `<div class="tier"><div class="tier-h"><span class="tag">${tier}</span><span class="tline"></span></div><div class="grid">${cards}</div></div>`;
+  }).join("");
+  document.getElementById("wlCount").textContent=FUNDS.length+" funds";
+}
+
+/* ============ render: live feed ============ */
+function renderLive(jobs, hadError){
+  const host=document.getElementById("live");
+  const cnt=document.getElementById("liveCount");
+  if(!liveSources.length){
+    cnt.textContent="";
+    host.innerHTML=`<div class="empty">No live sources yet. The Watchlist below already deep-links every fund's careers page — tap any card.<br><br>To pull jobs <b>into this feed automatically</b>, add a fund that uses an open job board (Greenhouse, Lever, Ashby…). <br><button class="cta" onclick="openSheet()">Add a live source</button></div>`;
+    return;
+  }
+  jobs.sort((a,b)=>(b.ts||0)-(a.ts||0));
+  const shown=jobs.filter(passesFilter);
+  cnt.textContent=shown.length+(shown.length===1?" role":" roles");
+  if(!shown.length){
+    host.innerHTML=`<div class="empty">No matching roles right now across <b>${liveSources.length}</b> live source${liveSources.length>1?'s':''}.${hadError?' (Some sources failed to load — check tokens in settings.)':''}<br>Loosen filters in settings if this seems too tight.</div>`;
+    return;
+  }
+  host.innerHTML=`<div class="joblist">`+shown.map(j=>{
+    const key=j.id;
+    const fresh=!seen[key];
+    return `<a class="job ${fresh?'fresh':''}" href="${j.url}" target="_blank" rel="noopener" data-key="${key}">
+      <div class="jtop">
+        <span class="fund">${j.fund}</span>
+        ${fresh?'<span class="new">NEW</span>':''}
+        <span class="ago">${timeAgo(j.ts)}</span>
+      </div>
+      <div class="title">${j.title}</div>
+      ${j.loc?`<div class="loc">${pinSvg} ${j.loc}</div>`:''}
+    </a>`;
+  }).join("")+`</div>`;
+  // mark seen on tap
+  host.querySelectorAll(".job").forEach(a=>{
+    a.addEventListener("click",()=>{ seen[a.dataset.key]=true; Store.set("br_seen",seen); });
+  });
+}
+
+/* ============ chips ============ */
+function renderChips(){
+  const host=document.getElementById("chips");
+  const chips=["all",...TIER_ORDER];
+  host.innerHTML=chips.map(c=>`<button class="chip ${c===activeChip?'on':''}" data-c="${c}">${c==="all"?"All funds":c}</button>`).join("");
+  host.querySelectorAll(".chip").forEach(b=>b.addEventListener("click",()=>{activeChip=b.dataset.c;renderChips();renderWatchlist();}));
+}
+
+/* ============ refresh cycle ============ */
+let refreshing=false;
+async function refresh(){
+  if(refreshing) return;
+  const btn=document.getElementById("refresh"), st=document.getElementById("status");
+  if(!liveSources.length){ renderLive([]); st.textContent="Tap a fund to open its careers page"; return; }
+  refreshing=true; btn.classList.add("spin"); st.textContent="Checking "+liveSources.length+" live source"+(liveSources.length>1?"s":"")+"…";
+  const results=await Promise.all(liveSources.map(fetchSource));
+  let all=[]; let errs=0;
+  results.forEach(r=>{ all=all.concat(r.jobs); if(!r.ok) errs++; });
+  renderLive(all, errs>0);
+  const matched=all.filter(passesFilter);
+  // on very first ever run, treat existing jobs as already seen so you don't get 200 "NEW"
+  if(firstRun){ matched.forEach(j=>seen[j.id]=true); Store.set("br_seen",seen); firstRun=false; Store.set("br_firstrun",false); renderLive(all,errs>0); }
+  const newCount=matched.filter(j=>!seen[j.id]).length;
+  Store.set("br_lastcheck",Date.now());
+  st.textContent=`Updated ${new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})} · ${matched.length} match${errs?` · ${errs} source error`:""}`;
+  btn.classList.remove("spin"); refreshing=false;
+}
+
+/* ============ settings sheet ============ */
+const sheet=document.getElementById("sheet"), scrim=document.getElementById("scrim");
+function openSheet(){ renderSources(); document.getElementById("fKeywords").value=filters.keywords.join(", "); document.getElementById("fLocations").value=filters.locations.join(", "); sheet.classList.add("on"); scrim.classList.add("on"); }
+function closeSheet(){ sheet.classList.remove("on"); scrim.classList.remove("on"); }
+document.getElementById("gear").addEventListener("click",openSheet);
+scrim.addEventListener("click",closeSheet);
+window.openSheet=openSheet;
+
+function renderSources(){
+  const host=document.getElementById("srcList");
+  if(!liveSources.length){ host.innerHTML=`<div class="note">No live sources yet. Add one above — start with a fund whose careers page sits on <code>boards.greenhouse.io</code> or <code>jobs.lever.co</code>.</div>`; return; }
+  host.innerHTML=liveSources.map((s,i)=>`<div class="srcitem"><span>${s.name}</span><span class="ats">${s.ats} · ${s.token}</span><button class="del" data-i="${i}">×</button></div>`).join("");
+  host.querySelectorAll(".del").forEach(b=>b.addEventListener("click",()=>{ liveSources.splice(+b.dataset.i,1); Store.set("br_sources",liveSources); renderSources(); renderWatchlist(); refresh(); }));
+}
+document.getElementById("addSrc").addEventListener("click",()=>{
+  const name=document.getElementById("srcName").value.trim();
+  const ats=document.getElementById("srcAts").value;
+  const token=document.getElementById("srcToken").value.trim();
+  if(!name||!token){ toast("Need a name and a token"); return; }
+  liveSources.push({name,ats,token}); Store.set("br_sources",liveSources);
+  document.getElementById("srcName").value=""; document.getElementById("srcToken").value="";
+  renderSources(); renderWatchlist(); toast("Source added"); refresh();
+});
+document.getElementById("saveFilters").addEventListener("click",()=>{
+  filters={ keywords:document.getElementById("fKeywords").value.split(",").map(s=>s.trim()).filter(Boolean),
+            locations:document.getElementById("fLocations").value.split(",").map(s=>s.trim()).filter(Boolean) };
+  Store.set("br_filters",filters); toast("Filters saved"); refresh();
+});
+document.getElementById("markSeen").addEventListener("click",()=>{
+  document.querySelectorAll(".job").forEach(a=>seen[a.dataset.key]=true); Store.set("br_seen",seen); renderLive_current(); toast("Marked as seen");
+});
+document.getElementById("resetAll").addEventListener("click",()=>{
+  if(!confirm("Reset filters, sources and seen history?")) return;
+  filters=JSON.parse(JSON.stringify(DEFAULT_FILTERS)); liveSources=[]; seen={}; firstRun=true;
+  Store.set("br_filters",filters); Store.set("br_sources",liveSources); Store.set("br_seen",seen); Store.set("br_firstrun",true);
+  closeSheet(); renderChips(); renderWatchlist(); refresh(); toast("Reset done");
+});
+
+let lastJobs=[];
+function renderLive_current(){ renderLive(lastJobs); }
+
+/* ============ toast ============ */
+let toastT;
+function toast(msg){ const el=document.getElementById("toast"); el.textContent=msg; el.classList.add("on"); clearTimeout(toastT); toastT=setTimeout(()=>el.classList.remove("on"),1800); }
+
+/* ============ boot ============ */
+document.getElementById("refresh").addEventListener("click",refresh);
+renderChips(); renderWatchlist(); renderLive([]);
+const last=Store.get("br_lastcheck",0);
+if(last) document.getElementById("status").textContent="Last checked "+new Date(last).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+refresh();
+</script>
+</body>
+</html>
