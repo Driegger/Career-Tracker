@@ -237,6 +237,29 @@
   .iorow{display:flex;gap:9px;margin-top:9px;}
   .iorow .btn{margin-top:0;}
   #ioBox{min-height:64px;font-family:"JetBrains Mono",monospace;font-size:10.5px;color:var(--paper-dim);margin-top:9px;}
+
+  /* ---------- Drag & drop ---------- */
+  .fcard{padding-top:13px;}
+  .fcard .drag{
+    position:absolute;top:9px;right:9px;width:24px;height:20px;color:var(--paper-faint);
+    display:grid;place-items:center;cursor:grab;touch-action:none;opacity:.5;transition:.14s;
+  }
+  .fcard .drag svg{width:18px;height:18px;}
+  .fcard .drag:active{cursor:grabbing;opacity:1;}
+  .fcard .livedot{right:36px;}
+  .fcard.dragging{opacity:.35;}
+  .fcard.ghost{
+    position:fixed;z-index:90;pointer-events:none;width:160px;margin:0;
+    box-shadow:0 12px 34px rgba(58,40,24,.35);border-color:var(--gold-soft);
+    transform:rotate(-1.5deg) scale(1.03);transition:none;
+  }
+  .tier.dropok{ }
+  .tier.dropok .tier-h .tag{color:var(--gold);}
+  .tier.dropok .grid{outline:2px dashed var(--gold-soft);outline-offset:4px;border-radius:12px;background:rgba(111,78,55,.05);}
+  .dropempty{
+    grid-column:1 / -1;border:1px dashed var(--line);border-radius:var(--r);
+    padding:16px;text-align:center;color:var(--paper-faint);font-size:12px;font-family:"JetBrains Mono",monospace;letter-spacing:.5px;
+  }
 </style>
 </head>
 <body>
@@ -322,6 +345,7 @@
 
   <h3 style="margin-top:24px">Maintenance</h3>
   <button class="btn ghost" id="markSeen">Mark everything as seen</button>
+  <button class="btn ghost" id="restoreHidden">Restore removed funds</button>
   <button class="btn ghost" id="resetAll">Reset app to defaults</button>
 
   <h3 style="margin-top:24px">Backup &amp; restore</h3>
@@ -347,6 +371,9 @@
   <label>Application status</label>
   <select id="fdStatus"></select>
 
+  <label style="margin-top:18px">Bucket</label>
+  <select id="fdBucket"></select>
+
   <label style="margin-top:18px">Careers / source URL</label>
   <input id="fdUrl" placeholder="https://…" inputmode="url" autocapitalize="off">
   <button class="btn" id="fdSaveUrl">Save link</button>
@@ -356,7 +383,7 @@
   <textarea id="fdNotes" placeholder="Contacts, deadlines, recruiter, last-applied date, fit thoughts…"></textarea>
   <button class="btn" id="fdSaveNotes">Save notes</button>
 
-  <button class="btn ghost" id="fdDelete" style="display:none;color:var(--red);border-color:var(--red)">Delete this fund</button>
+  <button class="btn ghost" id="fdDelete" style="color:var(--red);border-color:var(--red)">Remove from watchlist</button>
 </div>
 
 <!-- Add fund sheet -->
@@ -394,7 +421,7 @@ const FUNDS = [
   // tier, name, monogram, location, careers url, primary?, live?
   ["Primary targets","Bregal Unternehmerkapital","B","Munich / Zug","https://www.bregal.de/en/career/",true],
   ["Primary targets","EQT","EQ","Zurich / Munich","https://www.eqtgroup.com/careers/",true],
-  ["Primary targets","Jacobs Capital","JC","Zurich / London","https://www.jacobscapital.com/",true],
+  ["Primary targets","Jacobs Capital","JC","Zurich / London","https://jacobscap.com/",true],
   ["Primary targets","Cofra / Bregal Investments","CO","Zug","https://www.cofraholding.com/careers/",true],
   ["Primary targets","Point72","P72","London","https://careers.point72.com/",true],
   ["Primary targets","B-FLEXION","BF","Geneva","https://www.b-flexion.com/",true],
@@ -404,7 +431,7 @@ const FUNDS = [
   ["Swiss / DACH mid-market","Ufenau Capital Partners","UF","Pfäffikon","https://www.ufenau.com/"],
   ["Swiss / DACH mid-market","CGS Management","CG","Pfäffikon","https://www.cgs-management.com/"],
   ["Swiss / DACH mid-market","Invision","IN","Zug","https://www.invision.ch/en/"],
-  ["Swiss / DACH mid-market","Ardian","AR","Zurich","https://www.ardian.com/en/careers"],
+  ["Swiss / DACH mid-market","Ardian","AR","Zurich","https://www.ardian.com/talent"],
 
   ["Geneva / Romandie","Argos Wityu","AW","Geneva","https://www.argos.fund/careers/"],
   ["Geneva / Romandie","Quilvest Capital","QV","Geneva","https://www.quilvestcapitalpartners.com/careers"],
@@ -463,6 +490,8 @@ let overrides = Store.get("br_overrides", {});  // {name:{url}} — edited caree
 let notes = Store.get("br_notes", {});          // {name:"text"} — per-fund notes
 let customFunds = Store.get("br_custom", []);   // [{tier,name,mono,loc,url}] — user-added funds
 let status = Store.get("br_status", {});        // {name:statusKey} — application pipeline status
+let tierMap = Store.get("br_tiermap", {});      // {name:tier} — built-in funds moved to another bucket
+let hidden = Store.get("br_hidden", []);        // [name] — built-in funds removed from watchlist
 let wlQuery = "";                               // watchlist search text
 
 const STATUSES = [
@@ -517,13 +546,27 @@ function monoFor(name){
   return m.toUpperCase()||"·";
 }
 function allFunds(){
-  const base=FUNDS.map(f=>({tier:f[0],name:f[1],mono:f[2],loc:f[3],url:careersFor(f[1]),primary:!!f[5],custom:false}));
-  const cust=customFunds.map(c=>({tier:c.tier||"Custom",name:c.name,mono:c.mono||monoFor(c.name),loc:c.loc||"",url:careersFor(c.name),primary:false,custom:true}));
+  const base=FUNDS.filter(f=>!hidden.includes(f[1])).map(f=>({tier:tierMap[f[1]]||f[0],name:f[1],mono:f[2],loc:f[3],url:careersFor(f[1]),primary:!!f[5],custom:false}));
+  const cust=customFunds.map(c=>({tier:tierMap[c.name]||c.tier||"Custom",name:c.name,mono:c.mono||monoFor(c.name),loc:c.loc||"",url:careersFor(c.name),primary:false,custom:true}));
   return base.concat(cust);
 }
 function getTiers(){
-  const extra=[...new Set(customFunds.map(c=>c.tier||"Custom").filter(t=>!TIER_ORDER.includes(t)))];
+  const used=allFunds().map(f=>f.tier);
+  const extra=[...new Set(used.filter(t=>!TIER_ORDER.includes(t)))];
   return [...TIER_ORDER, ...extra];
+}
+function moveFund(name,tier){
+  const c=customFunds.find(c=>c.name===name);
+  if(c){ c.tier=tier; delete tierMap[name]; Store.set("br_custom",customFunds); }
+  else { tierMap[name]=tier; }
+  Store.set("br_tiermap",tierMap);
+}
+function removeFund(name){
+  const isCustom=customFunds.some(c=>c.name===name);
+  if(isCustom){ customFunds=customFunds.filter(c=>c.name!==name); Store.set("br_custom",customFunds); }
+  else { if(!hidden.includes(name)) hidden.push(name); Store.set("br_hidden",hidden); }
+  delete notes[name]; delete overrides[name]; delete status[name]; delete tierMap[name];
+  Store.set("br_notes",notes); Store.set("br_overrides",overrides); Store.set("br_status",status); Store.set("br_tiermap",tierMap);
 }
 
 /* ============ filtering ============ */
@@ -550,6 +593,7 @@ function timeAgo(ts){
 const pinSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>';
 const siteSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17 17 7M7 7h10v10"/></svg>';
 const noteSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+const gripSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></svg>';
 function renderWatchlist(){
   const host=document.getElementById("watchlist");
   const liveNames=new Set(liveSources.map(s=>s.name));
@@ -560,14 +604,16 @@ function renderWatchlist(){
   host.innerHTML = tiers.map(tier=>{
     let items=funds.filter(f=>f.tier===tier);
     if(q) items=items.filter(f=>f.name.toLowerCase().includes(q) || (f.loc||"").toLowerCase().includes(q));
-    if(!items.length) return "";
+    if(!items.length) return "";   // hide empty buckets (all standard buckets stay in the move dropdown)
     total+=items.length;
+    const safeTier=tier.replace(/"/g,'&quot;');
     const cards=items.map(f=>{
       const live=liveNames.has(f.name);
       const hasNotes=notes[f.name] && notes[f.name].trim();
       const st=statusMeta(status[f.name]||"");
       const safe=f.name.replace(/"/g,'&quot;');
-      return `<div class="fcard ${f.primary?'primary':''}">
+      return `<div class="fcard ${f.primary?'primary':''}" data-fund="${safe}">
+        <span class="drag" data-drag="${safe}" aria-label="Drag to move">${gripSvg}</span>
         ${live?'<span class="livedot" title="live source active"></span>':''}
         <span class="mono">${f.mono}</span>
         <span class="fname">${f.name}</span>
@@ -579,10 +625,11 @@ function renderWatchlist(){
         </div>
       </div>`;
     }).join("");
-    return `<div class="tier"><div class="tier-h"><span class="tag">${tier}</span><span class="tline"></span></div><div class="grid">${cards}</div></div>`;
+    return `<div class="tier" data-tier="${safeTier}"><div class="tier-h"><span class="tag">${tier}</span><span class="tline"></span></div><div class="grid">${cards}</div></div>`;
   }).join("");
   if(q && !total) host.innerHTML=`<div class="empty">No funds match “<b>${wlQuery}</b>”.</div>`;
   host.querySelectorAll("[data-detail]").forEach(b=>b.addEventListener("click",()=>openDetail(b.dataset.detail)));
+  initDrag();
   document.getElementById("wlCount").textContent=(q?total+" of "+(FUNDS.length+customFunds.length):(FUNDS.length+customFunds.length))+" funds";
 }
 
@@ -670,10 +717,12 @@ function openDetail(name){
   const ss=document.getElementById("fdStatus");
   ss.innerHTML=STATUSES.map(s=>`<option value="${s.k}">${s.label}</option>`).join("");
   ss.value=status[name]||"";
+  const bs=document.getElementById("fdBucket");
+  bs.innerHTML=getTiers().map(t=>`<option value="${t.replace(/"/g,'&quot;')}">${t}</option>`).join("");
+  bs.value=fund?fund.tier:"";
   document.getElementById("fdUrl").value=(url==="#"?"":url);
   document.getElementById("fdNotes").value=notes[name]||"";
   const open=document.getElementById("fdOpen"); open.href=(url==="#"?"#":url);
-  document.getElementById("fdDelete").style.display=customFunds.some(c=>c.name===name)?"block":"none";
   fsheet.classList.add("on"); fscrim.classList.add("on");
 }
 function closeDetail(){ fsheet.classList.remove("on"); fscrim.classList.remove("on"); }
@@ -681,6 +730,9 @@ fscrim.addEventListener("click",closeDetail);
 document.getElementById("fdStatus").addEventListener("change",e=>{
   if(e.target.value) status[detailName]=e.target.value; else delete status[detailName];
   Store.set("br_status",status); renderWatchlist();
+});
+document.getElementById("fdBucket").addEventListener("change",e=>{
+  moveFund(detailName,e.target.value); renderChips(); renderWatchlist(); toast("Moved to "+e.target.value);
 });
 document.getElementById("fdSaveUrl").addEventListener("click",()=>{
   const val=document.getElementById("fdUrl").value.trim();
@@ -695,11 +747,11 @@ document.getElementById("fdSaveNotes").addEventListener("click",()=>{
   Store.set("br_notes",notes); renderWatchlist(); toast("Notes saved");
 });
 document.getElementById("fdDelete").addEventListener("click",()=>{
-  if(!confirm("Delete "+detailName+" from the watchlist?")) return;
-  customFunds=customFunds.filter(c=>c.name!==detailName);
-  delete notes[detailName]; delete overrides[detailName]; delete status[detailName];
-  Store.set("br_custom",customFunds); Store.set("br_notes",notes); Store.set("br_overrides",overrides); Store.set("br_status",status);
-  closeDetail(); renderChips(); renderWatchlist(); toast("Deleted");
+  const isCustom=customFunds.some(c=>c.name===detailName);
+  const msg=isCustom?"Delete "+detailName+"? This custom fund can't be restored.":"Remove "+detailName+" from the watchlist? You can restore it later via Settings → Restore removed funds.";
+  if(!confirm(msg)) return;
+  removeFund(detailName);
+  closeDetail(); renderChips(); renderWatchlist(); toast(isCustom?"Deleted":"Removed");
 });
 
 /* ============ add fund sheet ============ */
@@ -751,12 +803,18 @@ document.getElementById("saveFilters").addEventListener("click",()=>{
 document.getElementById("markSeen").addEventListener("click",()=>{
   document.querySelectorAll(".job").forEach(a=>seen[a.dataset.key]=true); Store.set("br_seen",seen); renderLive_current(); toast("Marked as seen");
 });
+document.getElementById("restoreHidden").addEventListener("click",()=>{
+  if(!hidden.length){ toast("No removed funds to restore"); return; }
+  const n=hidden.length; hidden=[]; Store.set("br_hidden",hidden);
+  renderChips(); renderWatchlist(); toast(n+" fund"+(n>1?"s":"")+" restored");
+});
 document.getElementById("resetAll").addEventListener("click",()=>{
-  if(!confirm("Reset filters, sources, notes, statuses, custom funds and seen history?")) return;
+  if(!confirm("Reset everything — filters, sources, notes, statuses, buckets, custom and removed funds, and seen history?")) return;
   filters=JSON.parse(JSON.stringify(DEFAULT_FILTERS)); liveSources=[]; seen={}; firstRun=true;
-  overrides={}; notes={}; customFunds=[]; status={}; wlQuery="";
+  overrides={}; notes={}; customFunds=[]; status={}; tierMap={}; hidden=[]; wlQuery="";
   Store.set("br_filters",filters); Store.set("br_sources",liveSources); Store.set("br_seen",seen); Store.set("br_firstrun",true);
   Store.set("br_overrides",overrides); Store.set("br_notes",notes); Store.set("br_custom",customFunds); Store.set("br_status",status);
+  Store.set("br_tiermap",tierMap); Store.set("br_hidden",hidden);
   document.getElementById("wlSearch").value=""; document.getElementById("wlSearchWrap").classList.remove("has");
   closeSheet(); renderChips(); renderWatchlist(); refresh(); toast("Reset done");
 });
@@ -767,7 +825,7 @@ wlInput.addEventListener("input",()=>{ wlQuery=wlInput.value; wlWrap.classList.t
 document.getElementById("wlClear").addEventListener("click",()=>{ wlInput.value=""; wlQuery=""; wlWrap.classList.remove("has"); renderWatchlist(); wlInput.focus(); });
 
 /* ============ backup / restore ============ */
-const IO_KEYS=["br_filters","br_sources","br_seen","br_overrides","br_notes","br_custom","br_status"];
+const IO_KEYS=["br_filters","br_sources","br_seen","br_overrides","br_notes","br_custom","br_status","br_tiermap","br_hidden"];
 document.getElementById("ioExport").addEventListener("click",()=>{
   const blob={v:1,exported:new Date().toISOString()};
   IO_KEYS.forEach(k=>blob[k]=Store.get(k,null));
@@ -786,11 +844,81 @@ document.getElementById("ioImport").addEventListener("click",()=>{
   // reload state from store
   filters=Store.get("br_filters",DEFAULT_FILTERS); liveSources=Store.get("br_sources",[]); seen=Store.get("br_seen",{});
   overrides=Store.get("br_overrides",{}); notes=Store.get("br_notes",{}); customFunds=Store.get("br_custom",[]); status=Store.get("br_status",{});
+  tierMap=Store.get("br_tiermap",{}); hidden=Store.get("br_hidden",[]);
   closeSheet(); renderChips(); renderWatchlist(); refresh(); toast("Backup imported");
 });
 
 let lastJobs=[];
 function renderLive_current(){ renderLive(lastJobs); }
+
+/* ============ drag & drop (pointer events, touch-friendly) ============ */
+let dragState=null;
+function initDrag(){
+  document.querySelectorAll(".fcard .drag").forEach(h=>{
+    h.addEventListener("pointerdown",onDragStart);
+  });
+}
+function onDragStart(e){
+  e.preventDefault();
+  const handle=e.currentTarget;
+  const card=handle.closest(".fcard");
+  const name=handle.dataset.drag;
+  const rect=card.getBoundingClientRect();
+  dragState={
+    name, card, pointerId:e.pointerId,
+    offX:e.clientX-rect.left, offY:e.clientY-rect.top,
+    ghost:null, started:false, startX:e.clientX, startY:e.clientY,
+    lastTier:null
+  };
+  handle.setPointerCapture(e.pointerId);
+  handle.addEventListener("pointermove",onDragMove);
+  handle.addEventListener("pointerup",onDragEnd);
+  handle.addEventListener("pointercancel",onDragEnd);
+}
+function onDragMove(e){
+  if(!dragState) return;
+  const dx=e.clientX-dragState.startX, dy=e.clientY-dragState.startY;
+  if(!dragState.started){
+    if(Math.hypot(dx,dy)<6) return;       // ignore tiny jitter
+    // lift: build floating ghost
+    const g=dragState.card.cloneNode(true);
+    g.classList.add("ghost"); g.classList.remove("dragging");
+    g.style.width=dragState.card.getBoundingClientRect().width+"px";
+    document.body.appendChild(g);
+    dragState.ghost=g; dragState.card.classList.add("dragging");
+    dragState.started=true;
+    if(navigator.vibrate) navigator.vibrate(8);
+  }
+  e.preventDefault();
+  const g=dragState.ghost;
+  g.style.left=(e.clientX-dragState.offX)+"px";
+  g.style.top=(e.clientY-dragState.offY)+"px";
+  // hit-test the tier under the pointer
+  g.style.display="none";
+  const el=document.elementFromPoint(e.clientX,e.clientY);
+  g.style.display="";
+  const tierEl=el&&el.closest(".tier");
+  document.querySelectorAll(".tier.dropok").forEach(t=>{ if(t!==tierEl) t.classList.remove("dropok"); });
+  if(tierEl){ tierEl.classList.add("dropok"); dragState.lastTier=tierEl.dataset.tier; }
+  else dragState.lastTier=null;
+}
+function onDragEnd(e){
+  if(!dragState) return;
+  const h=e.currentTarget;
+  h.removeEventListener("pointermove",onDragMove);
+  h.removeEventListener("pointerup",onDragEnd);
+  h.removeEventListener("pointercancel",onDragEnd);
+  const {name,lastTier,ghost,card,started}=dragState;
+  if(ghost) ghost.remove();
+  card.classList.remove("dragging");
+  document.querySelectorAll(".tier.dropok").forEach(t=>t.classList.remove("dropok"));
+  const target=lastTier;
+  dragState=null;
+  if(started && target){
+    const cur=allFunds().find(f=>f.name===name);
+    if(cur && cur.tier!==target){ moveFund(name,target); renderChips(); renderWatchlist(); toast("Moved to "+target); }
+  }
+}
 
 /* ============ toast ============ */
 let toastT;
